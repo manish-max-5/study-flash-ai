@@ -446,3 +446,96 @@ button:active {
     white-space: pre-line;
   }
                     }
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.modal.hidden, .hidden {
+  display: none !important;
+}
+
+.modal-card {
+  background: #161822;
+  border: 1px solid #2a2e3f;
+  border-radius: 14px;
+  padding: 1.5rem;
+  width: 100%;
+  max-width: 400px;
+  color: #f3f4f6;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.muted-text {
+  font-size: 0.88rem;
+  color: #9ca3af;
+  margin-bottom: 1rem;
+}
+
+.btn-google {
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #374151;
+  background: #ffffff;
+  color: #111827;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.divider {
+  text-align: center;
+  margin: 1rem 0;
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+#email-auth-form input {
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  margin-bottom: 0.65rem;
+  border-radius: 8px;
+  border: 1px solid #374151;
+  background: #0f1117;
+  color: #f9fafb;
+  box-sizing: border-box;
+}
+
+.auth-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.auth-actions button {
+  flex: 1;
+}
+
+.feedback-text {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: #34d399;
+}
+
+.btn-danger {
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.6rem;
+  border-radius: 8px;
+  border: none;
+  background: #ef4444;
+  color: #fff;
+  cursor: pointer;
+}
