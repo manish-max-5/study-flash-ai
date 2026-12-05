@@ -19,10 +19,11 @@
           <div class="xp-pill" title="Earn +10 XP for every card mastered!">
             <span id="xpCount">⚡ 0 XP</span>
           </div>
+          <button id="open-auth-btn" class="btn-secondary">Guest Mode • Link Account</button>
           <button id="themeToggleBtn" class="icon-btn" aria-label="Toggle Light/Dark Theme" title="Switch Theme">☀️</button>
         </div>
       </div>
-      <p class="subtitle">Snap textbook pages, upload PDFs, or type a chapter name to generate board-exam flashcards &amp; quizzes.</p>
+      <p class="subtitle">Snap textbook pages, upload PDFs, or type a chapter name to generate board-exam flashcards & quizzes.</p>
     </header>
 
     <!-- Input & Multimodal Upload Card -->
@@ -49,11 +50,11 @@
         <div class="control-group">
           <label for="styleSelect">Question Pattern</label>
           <select id="styleSelect">
-            <option value="flashcards">Quick Flashcards (Q&amp;A)</option>
+            <option value="flashcards">Quick Flashcards (Q&A)</option>
             <option value="1mark">1-Mark / Fill-in-the-Blanks</option>
             <option value="2mark">2-Mark SSC Bullet Answers</option>
             <option value="4mark">4-Mark Long Structured Answers</option>
-            <option value="assertion">Assertion &amp; Reason</option>
+            <option value="assertion">Assertion & Reason</option>
           </select>
         </div>
 
@@ -110,6 +111,38 @@
     <section id="cardsGrid" class="cards-grid"></section>
   </main>
 
+  <!-- Supabase Auth Modal -->
+  <div id="auth-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="auth-modal-title">Sync Your Flashcards</h3>
+        <button id="close-auth-btn" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <p id="auth-status-text" class="muted-text">
+        You are currently studying as a Guest. Link Google or Email to back up your decks and XP across devices.
+      </p>
+
+      <button id="google-signin-btn" class="btn-google">
+        Continue with Google
+      </button>
+
+      <div class="divider"><span>or with email</span></div>
+
+      <form id="email-auth-form">
+        <input type="email" id="auth-email" placeholder="Email address" required />
+        <input type="password" id="auth-password" placeholder="Password (min 6 chars)" minlength="6" required />
+        <div class="auth-actions">
+          <button type="submit" id="email-signup-btn" class="btn-primary">Create / Link Account</button>
+          <button type="button" id="email-login-btn" class="btn-secondary">Sign In</button>
+        </div>
+      </form>
+
+      <p id="auth-feedback" class="feedback-text"></p>
+      <button id="signout-btn" class="btn-danger hidden">Sign Out (Switch to New Guest)</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
 </body>
-</html>
+          </html>
