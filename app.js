@@ -1,3 +1,8 @@
+// Supabase Setup
+const SUPABASE_URL = "https://xywrcxddarayjkvopyvy.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_8IjXgnKKjS3UY45etvrDPw_qZYUWzsF";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
 // DOM Elements
 const htmlEl = document.documentElement;
 const themeToggleBtn = document.getElementById("themeToggleBtn");
@@ -30,7 +35,21 @@ const pdfExportBtn = document.getElementById("pdfExportBtn");
 const shareAppBtn = document.getElementById("shareAppBtn");
 const cardsGrid = document.getElementById("cardsGrid");
 
+// Auth DOM Elements
+const openAuthBtn = document.getElementById("open-auth-btn");
+const authModal = document.getElementById("auth-modal");
+const closeAuthBtn = document.getElementById("close-auth-btn");
+const authStatusText = document.getElementById("auth-status-text");
+const googleSigninBtn = document.getElementById("google-signin-btn");
+const emailAuthForm = document.getElementById("email-auth-form");
+const emailSignupBtn = document.getElementById("email-signup-btn");
+const emailLoginBtn = document.getElementById("email-login-btn");
+const signoutBtn = document.getElementById("signout-btn");
+const authFeedback = document.getElementById("auth-feedback");
+
 // State
+let currentUser = null;
+let cloudDecks = [];
 let currentCards = [];
 let showWeakOnly = false;
 let currentMode = "flashcards";
@@ -45,13 +64,26 @@ function initPrefs() {
   if (themeToggleBtn) {
     themeToggleBtn.textContent = savedTheme === "dark" ? "☀️" : "🌙";
   }
-  updateXP(0);
+  renderXPBadge();
 }
 
-function updateXP(delta) {
+function renderXPBadge() {
+  if (xpCountEl) xpCountEl.textContent = `⚡ ${xp} XP`;
+}
+
+async function updateXP(delta) {
   xp = Math.max(0, xp + delta);
   localStorage.setItem("studyflash_xp", String(xp));
-  if (xpCountEl) xpCountEl.textContent = `⚡ ${xp} XP`;
+  renderXPBadge();
+
+  if (currentUser && delta !== 0) {
+    await sb.from("profiles").upsert({
+      id: currentUser.id,
+      email: currentUser.email || null,
+      xp,
+      updated_at: new Date().toISOString()
+    });
+  }
 }
 
 if (themeToggleBtn) {
@@ -62,6 +94,173 @@ if (themeToggleBtn) {
     themeToggleBtn.textContent = next === "dark" ? "☀️" : "🌙";
   });
 }
+
+// Supabase Auth & Cloud Sync
+async function initAuth() {
+  const { data: { session } } = await sb.auth.getSession();
+
+  if (!session) {
+    const { data, error } = await sb.auth.signInAnonymously();
+    if (error) console.error("Guest sign-in error:", error.message);
+    currentUser = data?.user || null;
+  } else {
+    currentUser = session.user;
+  }
+
+  updateAuthUI();
+  await loadCloudData();
+
+  sb.auth.onAuthStateChange(async (_event, newSession) => {
+    currentUser = newSession?.user || null;
+    updateAuthUI();
+    if (currentUser) await loadCloudData();
+  });
+}
+
+function updateAuthUI() {
+  if (!currentUser || !openAuthBtn) return;
+
+  if (currentUser.is_anonymous) {
+    openAuthBtn.textContent = "Guest Mode • Link Account";
+    if (authStatusText) {
+      authStatusText.textContent = "Studying as Guest. Link Google or Email to keep your decks & XP permanently.";
+    }
+    if (emailSignupBtn) emailSignupBtn.textContent = "Link Email to Guest";
+    if (signoutBtn) signoutBtn.classList.add("hidden");
+  } else {
+    openAuthBtn.textContent = currentUser.email || "Synced Account";
+    if (authStatusText) {
+      authStatusText.textContent = `Signed in as ${currentUser.email}. Your decks and XP sync automatically.`;
+    }
+    if (emailSignupBtn) emailSignupBtn.textContent = "Create Account";
+    if (signoutBtn) signoutBtn.classList.remove("hidden");
+  }
+}
+
+function showAuthFeedback(msg, isError = false) {
+  if (!authFeedback) return;
+  authFeedback.style.color = isError ? "#f87171" : "#34d399";
+  authFeedback.textContent = msg;
+}
+
+async function handleGoogleAuth() {
+  const redirectTo = window.location.origin;
+  if (currentUser?.is_anonymous) {
+    const { error } = await sb.auth.linkIdentity({
+      provider: "google",
+      options: { redirectTo }
+    });
+    if (!error) return;
+  }
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo }
+  });
+  if (error) showAuthFeedback(error.message, true);
+}
+
+async function handleEmailSignup(e) {
+  e.preventDefault();
+  const email = document.getElementById("auth-email").value.trim();
+  const password = document.getElementById("auth-password").value;
+
+  const { error } = currentUser?.is_anonymous
+    ? await sb.auth.updateUser({ email, password })
+    : await sb.auth.signUp({ email, password });
+
+  if (error) {
+    showAuthFeedback(error.message, true);
+  } else {
+    showAuthFeedback("Account linked & synced!");
+    setTimeout(() => authModal?.classList.add("hidden"), 900);
+  }
+}
+
+async function handleEmailLogin() {
+  const email = document.getElementById("auth-email").value.trim();
+  const password = document.getElementById("auth-password").value;
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+
+  if (error) {
+    showAuthFeedback(error.message, true);
+  } else {
+    showAuthFeedback("Signed in!");
+    setTimeout(() => authModal?.classList.add("hidden"), 700);
+  }
+}
+
+async function handleSignOut() {
+  await sb.auth.signOut();
+  const { data } = await sb.auth.signInAnonymously();
+  currentUser = data?.user || null;
+  cloudDecks = [];
+  xp = 0;
+  localStorage.setItem("studyflash_xp", "0");
+  renderXPBadge();
+  updateAuthUI();
+  authModal?.classList.add("hidden");
+}
+
+async function loadCloudData() {
+  if (!currentUser) return;
+
+  const { data: profile } = await sb
+    .from("profiles")
+    .select("xp")
+    .eq("id", currentUser.id)
+    .maybeSingle();
+
+  if (profile) {
+    xp = Math.max(xp, profile.xp || 0);
+    localStorage.setItem("studyflash_xp", String(xp));
+  } else {
+    await sb.from("profiles").upsert({
+      id: currentUser.id,
+      email: currentUser.email || null,
+      xp
+    });
+  }
+  renderXPBadge();
+
+  const { data: decks } = await sb
+    .from("decks")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (decks) {
+    cloudDecks = decks;
+    if (!currentCards.length && cloudDecks.length > 0) {
+      currentCards = (cloudDecks[0].cards_json || []).map((c) => ({ ...c, status: c.status || null }));
+      if (currentCards.length) {
+        studyToolbar.classList.remove("hidden");
+        updateProgressUI();
+        renderFlashcards();
+        statusMsg.textContent = `☁️ Loaded latest saved deck: "${cloudDecks[0].title}"`;
+      }
+    }
+  }
+}
+
+async function saveDeckToCloud(title, cardsArray) {
+  if (!currentUser || !cardsArray.length) return;
+  const { data, error } = await sb
+    .from("decks")
+    .insert({ user_id: currentUser.id, title, cards_json: cardsArray })
+    .select()
+    .single();
+
+  if (!error && data) {
+    cloudDecks.unshift(data);
+  }
+}
+
+// Auth Modal Event Listeners
+openAuthBtn?.addEventListener("click", () => authModal?.classList.remove("hidden"));
+closeAuthBtn?.addEventListener("click", () => authModal?.classList.add("hidden"));
+googleSigninBtn?.addEventListener("click", handleGoogleAuth);
+emailAuthForm?.addEventListener("submit", handleEmailSignup);
+emailLoginBtn?.addEventListener("click", handleEmailLogin);
+signoutBtn?.addEventListener("click", handleSignOut);
 
 // Compress Images & Read PDFs safely under Vercel's payload limit
 function compressImageToBase64(file) {
@@ -355,8 +554,11 @@ generateBtn.addEventListener("click", async () => {
     currentCards = (data.cards || []).map((c) => ({ ...c, status: null }));
     studyToolbar.classList.remove("hidden");
     updateProgressUI();
-    statusMsg.textContent = `✨ Generated ${currentCards.length} cards! Tap any card to flip or switch to Quiz Mode.`;
     renderFlashcards();
+
+    const deckTitle = text ? text.slice(0, 45) : (fileNameText?.textContent || `${language} Study Pack`);
+    await saveDeckToCloud(deckTitle, currentCards);
+    statusMsg.textContent = `✨ Generated & saved ${currentCards.length} cards to cloud!`;
   } catch (error) {
     statusMsg.textContent = `Error: ${error.message}`;
   } finally {
@@ -430,4 +632,4 @@ clearBtn.addEventListener("click", () => {
 });
 
 initPrefs();
-                             
+initAuth();
